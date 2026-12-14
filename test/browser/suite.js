@@ -2963,12 +2963,23 @@ test('the History column reads again every five seconds while it is open, and ma
   assert.equal(await p.locator('#queue-history .item.history').getAttribute('data-kept'), 'yes', 'an unchanged read rebuilds nothing');
   assert.equal(await p.locator('#queue-history .item.history.new').count(), 0);
   n += 1;
+  // How focus is put back, not only where: a plain focus() would scroll the
+  // column to the row. Two rows never overflow it, so this checks the option.
+  await p.evaluate(() => {
+    const focus = HTMLElement.prototype.focus;
+    window.historyFocusScrolls = [];
+    HTMLElement.prototype.focus = function (options) {
+      if (this.closest('#queue-history')) window.historyFocusScrolls.push(!options?.preventScroll);
+      return focus.call(this, options);
+    };
+  });
   more(1);
   await p.clock.fastForward(5000);
   await p.waitForSelector('#queue-history .item.history.new');
   assert.deepEqual(await p.locator('#queue-history .item.history.new .text').allInnerTexts(), ['prompt 1'], 'only the one that arrived');
   assert.equal(await queueAction.evaluate((button) => button === document.activeElement), true,
     'a changed read keeps focus on the same prompt action');
+  assert.deepEqual(await p.evaluate(() => window.historyFocusScrolls), [false], 'without scrolling the column to it');
   // A second prompt a second later, through the read after an Enter, adds to
   // what is tinted: the first keeps the rest of its three seconds.
   more(2);

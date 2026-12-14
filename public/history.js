@@ -317,16 +317,20 @@ export function paintHistory() {
   if (!inside) return;
 
   // A refresh rebuilds the rows, but a keyboard user is still on the same prompt and action.
+  // Without preventScroll, each read that brings a prompt would scroll the column back to
+  // the focused row: a click leaves focus on its button, so someone who clicked ↓ and then
+  // scrolled away with the wheel would be pulled back every five seconds.
+  const keep = { preventScroll: true };
   const nextRow = row && [...groups.querySelectorAll('.item.history')]
     .find((item) => item.dataset.promptKey === row.dataset.promptKey);
   const nextDay = day && [...groups.querySelectorAll('details.day')]
     .find((item) => item.dataset.group === day.dataset.group);
   if (nextRow && action >= 0) {
     const button = nextRow.querySelectorAll('.actions button')[action];
-    button?.focus();
+    button?.focus(keep);
     if (document.activeElement === button) return;
   }
-  (nextDay?.querySelector('summary') ?? column().querySelector('.history-reload'))?.focus();
+  (nextDay?.querySelector('summary') ?? column().querySelector('.history-reload'))?.focus(keep);
 }
 
 // When the file was read, and that a read is out: the line under the days,
