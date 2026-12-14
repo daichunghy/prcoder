@@ -3038,6 +3038,36 @@ test('the History column reads again every five seconds while it is open, and ma
   await p.close();
 });
 
+// A read can take away the row the focus is on: the focus stays in the
+// column, on that prompt's day while the day is still listed, else on ⟳.
+test('a History read that takes away the focused row leaves the focus in the column', { skip }, async () => {
+  const at = Date.now() - 60_000;
+  const prompt = (n, when = at + n) => ({ at: when, text: `prompt ${n}`, session: null, where: '' });
+  let listing = { prompts: [prompt(1), prompt(0)], sessions: {}, read: at, skipped: 0, version: 'v0' };
+  const p = await newPage({ clock: true, history: (r) => {
+    const body = r.request().postDataJSON();
+    return r.fulfill({ json: body?.have === listing.version
+      ? { enabled: true, unchanged: true, version: listing.version, read: at }
+      : { enabled: true, ...listing } });
+  } });
+  const rowOf = (n) => p.locator('#queue-history .item.history', { hasText: `prompt ${n}` });
+  const focusedIs = (selector) => p.evaluate((s) => document.activeElement.matches(s), selector);
+  await rowOf(0).waitFor();
+  await rowOf(0).getByRole('button', { name: 'copy this prompt into your queue' }).focus();
+  listing = { ...listing, prompts: [prompt(1)], version: 'v1' };
+  await p.clock.fastForward(5000);
+  await rowOf(0).waitFor({ state: 'detached' });
+  assert.equal(await focusedIs('#queue-history details.day > summary'), true, 'on the day the prompt was in');
+  // Three days back, so today's fold goes with the row.
+  await rowOf(1).getByRole('button', { name: 'copy this prompt into your queue' }).focus();
+  listing = { ...listing, prompts: [prompt(2, at - 3 * 24 * 60 * 60 * 1000)], version: 'v2' };
+  await p.clock.fastForward(5000);
+  await rowOf(1).waitFor({ state: 'detached' });
+  assert.equal(await rowOf(2).count(), 1);
+  assert.equal(await focusedIs('#queue-history .history-reload'), true, 'on ⟳ once the day is gone too');
+  await p.close();
+});
+
 // The read after an Enter cannot join a read already out: that one may have
 // looked at the file before the prompt was written. Here the timer's read is
 // held, answering what the file held when it was asked, and the Enter's read
